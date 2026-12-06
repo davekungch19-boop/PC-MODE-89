@@ -32,7 +32,8 @@ android {
         compose = true
     }
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.1"
+        // แก้ไขจาก 1.5.1 เป็น 1.5.8 เพื่อให้เข้ากับ Kotlin 1.9.22
+        kotlinCompilerExtensionVersion = "1.5.8"
     }
 }
 
