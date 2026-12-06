@@ -1,8 +1,10 @@
+
 package com.sonteen.pc
 
 import android.annotation.SuppressLint
-import android.content.Context
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,8 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sonteen.pc.ui.theme.*
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +44,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("HardwareIds")
 @Composable
 fun AppScreen() {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
     val deviceId = Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID) ?: "UNKNOWN"
     
     var isAuthenticated by remember { mutableStateOf(false) }
@@ -53,6 +54,9 @@ fun AppScreen() {
 
     var isRooted by remember { mutableStateOf(false) }
     var isSpoofed by remember { mutableStateOf(false) }
+    
+    // Handler สำหรับอัปเดต UI จาก Background Thread
+    val mainHandler = Handler(Looper.getMainLooper())
 
     LaunchedEffect(Unit) {
         isRooted = RootManager.isRooted()
@@ -108,10 +112,13 @@ fun AppScreen() {
                         isLoading = true
                         statusMessage = "Verifying..."
                         NetworkClient.verifyKey(keyInput, deviceId) { success, msg ->
-                            isLoading = false
-                            statusMessage = msg
-                            if (success) {
-                                isAuthenticated = true
+                            // อัปเดต UI บน Main Thread เสมอ
+                            mainHandler.post {
+                                isLoading = false
+                                statusMessage = msg
+                                if (success) {
+                                    isAuthenticated = true
+                                }
                             }
                         }
                     }
@@ -136,8 +143,12 @@ fun AppScreen() {
                         isLoading = true
                         Thread {
                             val success = RootManager.applyEmulatorSpoof()
-                            isSpoofed = RootManager.checkSpoofStatus()
-                            isLoading = false
+                            val newSpoofStatus = RootManager.checkSpoofStatus()
+                            mainHandler.post {
+                                isSpoofed = newSpoofStatus
+                                isLoading = false
+                                statusMessage = if (success) "Spoof Applied!" else "Failed to apply spoof."
+                            }
                         }.start()
                     } else {
                         statusMessage = "Root required to spoof"
@@ -153,7 +164,11 @@ fun AppScreen() {
 
         if (statusMessage.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
-            Text(text = statusMessage, color = if (isAuthenticated) SuccessGreen else ErrorRed, fontSize = 14.sp)
+            Text(
+                text = statusMessage, 
+                color = if (isAuthenticated) SuccessGreen else ErrorRed, 
+                fontSize = 14.sp
+            )
         }
 
         Spacer(modifier = Modifier.weight(1f))
