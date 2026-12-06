@@ -1,24 +1,16 @@
 package com.sonteen.pc
 
-import com.google.gson.Gson
+import com.google.gson.JsonParser
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 
 data class AuthRequest(val key: String, val device_id: String)
-data class AuthResponse(
-    val success: Boolean,
-    val valid: Boolean,
-    val message: String,
-    val expires_at: String?,
-    val device_count: Int?,
-    val device_limit: Int?
-)
 
 object NetworkClient {
     private val client = OkHttpClient()
-    private val gson = Gson()
+    private val gson = com.google.gson.Gson()
     private const val API_URL = "https://sonteen-auth.davekungch19.workers.dev/auth/verify"
 
     fun verifyKey(key: String, deviceId: String, callback: (Boolean, String) -> Unit) {
@@ -36,18 +28,32 @@ object NetworkClient {
             }
 
             override fun onResponse(call: Call, response: Response) {
-                response.body?.string()?.let { resBody ->
-                    try {
-                        val authRes = gson.fromJson(resBody, AuthResponse::class.java)
-                        if (authRes.valid) {
-                            callback(true, authRes.message)
-                        } else {
-                            callback(false, authRes.message)
-                        }
-                    } catch (e: Exception) {
-                        callback(false, "Parse error")
+                val resBody = response.body?.string()
+                if (resBody.isNullOrEmpty()) {
+                    callback(false, "Empty response from server")
+                    return
+                }
+                
+                try {
+                    // ใช้ JsonParser อ่านค่าตรงๆ ไม่ต้องพึ่ง Data Class
+                    val jsonObject = JsonParser.parseString(resBody).asJsonObject
+                    
+                    val isValid = if (jsonObject.has("valid") && !jsonObject.get("valid").isJsonNull) {
+                        jsonObject.get("valid").asBoolean
+                    } else false
+                    
+                    val message = if (jsonObject.has("message") && !jsonObject.get("message").isJsonNull) {
+                        jsonObject.get("message").asString
+                    } else "Unknown error"
+
+                    if (isValid) {
+                        callback(true, message)
+                    } else {
+                        callback(false, message)
                     }
-                } ?: callback(false, "Empty response")
+                } catch (e: Exception) {
+                    callback(false, "Parse error: ${e.message}")
+                }
             }
         })
     }
