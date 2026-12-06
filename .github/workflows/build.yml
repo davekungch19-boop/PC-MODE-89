@@ -1,42 +1,63 @@
-name: Build SONTEEN PC APK
+
+name: SONTEEN PC Auto Build
 
 on:
   push:
-    branches: [ "main", "master" ]
-  workflow_dispatch: # กดรัน manual ได้จากหน้าเว็บ
+    paths:
+      - 'SONTEEN_PC.zip'
+      - '.github/workflows/build.yml'
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout Repository
+        uses: actions/checkout@v4
 
-    - name: Unzip Project and Cleanup
-      run: |
-        # แตกไฟล์ zip ที่อยู่ใน root ของ repo
-        unzip SONTEEN_PC.zip
-        # ลบไฟล์ zip ทิ้งเพื่อไม่ให้ build ซ้ำซ้อน
-        rm SONTEEN_PC.zip 
-        
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        java-version: '17'
-        distribution: 'temurin'
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
-    - name: Setup Gradle
-      uses: gradle/actions/setup-gradle@v3
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.2.1'
 
-    - name: Build Debug APK
-      run: |
-        cd SONTEEN_PC
-        gradle assembleDebug
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
 
-    - name: Upload APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: SONTEEN-PC-APK
-        path: SONTEEN_PC/app/build/outputs/apk/debug/app-debug.apk
-        retention-days: 7
+      - name: Extract Project ZIP
+        run: |
+          mkdir project
+          unzip -q SONTEEN_PC.zip -d project
+
+      - name: Prepare Resources
+        working-directory: project
+        run: |
+          mkdir -p app/src/main/res/drawable
+          cat > app/src/main/res/drawable/logo.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="48dp"
+              android:height="48dp"
+              android:viewportWidth="48"
+              android:viewportHeight="48">
+              <path
+                  android:fillColor="#9D00FF"
+                  android:pathData="M8,8h32v32h-32z"/>
+          </vector>
+          EOF
+          sed -i 's|@style/Theme.AppCompat.NoActionBar|@android:style/Theme.Material.NoActionBar|g' app/src/main/AndroidManifest.xml
+
+      - name: Build Debug APK
+        working-directory: project
+        run: gradle assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SONTEEN-PC-APK
+          path: project/app/build/outputs/apk/debug/*.apk
